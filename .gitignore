@@ -7,6 +7,7 @@ build/
 # Packaged artifacts
 *.dmg
 *.zip
+dmg/staging/
 
 # Local screenshots / visual QA artifacts
 askscreen-*.png
