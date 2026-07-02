@@ -1,0 +1,16 @@
+.DS_Store
+
+# SwiftPM build outputs
+.build/
+build/
+
+# Packaged artifacts
+*.dmg
+*.zip
+
+# Local screenshots / visual QA artifacts
+askscreen-*.png
+
+# Temporary files
+*.tmp
+*.log
