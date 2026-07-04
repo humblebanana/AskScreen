@@ -11,7 +11,7 @@ struct LauncherView: View {
             .background(panelGlass)
             .clipShape(AppTheme.panelShape)
             .overlay(AppTheme.panelShape.stroke(AppTheme.panelBorder, lineWidth: 1))
-            .shadow(color: .black.opacity(0.14), radius: 22, y: 12)
+            .background(panelShadow)
         .onExitCommand {
             state.requestCloseLauncher()
         }
@@ -42,6 +42,12 @@ struct LauncherView: View {
             AppTheme.panelShape.fill(.ultraThinMaterial)
             AppTheme.panelShape.fill(AppTheme.glassTint)
         }
+    }
+
+    private var panelShadow: some View {
+        AppTheme.panelShape
+            .fill(AppTheme.shadowCaster)
+            .shadow(color: .black.opacity(0.15), radius: 22, x: 0, y: 12)
     }
 
     @ViewBuilder
@@ -742,6 +748,7 @@ private enum AppTheme {
     static let hairline = Color.black.opacity(0.075)
     static let panelBorder = Color.white.opacity(0.42)
     static let accent = Color(red: 0.10, green: 0.46, blue: 0.95)
+    static let shadowCaster = Color(red: 0.72, green: 0.78, blue: 0.75).opacity(0.18)
 }
 
 private struct TranscriptRow: View {
@@ -830,21 +837,30 @@ private struct TypewriterMarkdownContentView: View {
     var body: some View {
         MarkdownContentView(source: renderedSource)
             .onAppear {
-                renderedSource = ""
-                reveal(source)
+                render(source)
             }
             .onChange(of: source) { _, newValue in
-                reveal(newValue)
+                render(newValue)
+            }
+            .onChange(of: isStreaming) { _, streaming in
+                if !streaming {
+                    render(source)
+                }
             }
             .onDisappear {
                 revealTask?.cancel()
             }
     }
 
-    private func reveal(_ target: String) {
+    private func render(_ target: String) {
         revealTask?.cancel()
 
-        if !isStreaming && renderedSource == target {
+        guard isStreaming else {
+            renderedSource = target
+            return
+        }
+
+        if renderedSource == target {
             return
         }
 

@@ -100,9 +100,10 @@ struct AIStreamingService {
                     guard (200...299).contains(httpResponse.statusCode) else {
                         var body = ""
                         for try await line in bytes.lines {
-                            body += line
+                            body += line + "\n"
                         }
-                        throw AIStreamingError.requestFailed(body.isEmpty ? "Request failed with HTTP \(httpResponse.statusCode)." : body)
+                        let message = body.isEmpty ? "Request failed with HTTP \(httpResponse.statusCode)." : body
+                        throw AIStreamingError.requestFailed(Self.sanitizedErrorMessage(message))
                     }
 
                     for try await line in bytes.lines {
@@ -397,5 +398,27 @@ struct AIStreamingService {
         }
         let combined = texts.joined()
         return combined.isEmpty ? nil : combined
+    }
+
+    private static func sanitizedErrorMessage(_ message: String) -> String {
+        let rules = [
+            (pattern: #"(?i)(key=)[^&\s"]+"#, replacement: "$1[redacted]"),
+            (pattern: #"(?i)(authorization:\s*bearer\s+)[^\s"]+"#, replacement: "$1[redacted]"),
+            (pattern: #"sk-[A-Za-z0-9_-]{12,}"#, replacement: "[redacted]")
+        ]
+
+        return rules.reduce(message) { result, rule in
+            guard let regex = try? NSRegularExpression(pattern: rule.pattern) else {
+                return result
+            }
+            let range = NSRange(result.startIndex..<result.endIndex, in: result)
+            return regex.stringByReplacingMatches(
+                in: result,
+                options: [],
+                range: range,
+                withTemplate: rule.replacement
+            )
+        }
+        .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

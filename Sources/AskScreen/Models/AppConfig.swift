@@ -132,7 +132,7 @@ struct ModelProfile: Codable, Equatable {
         apiKeyMode = try container.decode(APIKeyMode.self, forKey: .apiKeyMode)
         baseURL = try container.decodeIfPresent(String.self, forKey: .baseURL) ?? ""
         endpoint = try container.decode(String.self, forKey: .endpoint)
-        apiKey = try container.decode(String.self, forKey: .apiKey)
+        apiKey = try container.decodeIfPresent(String.self, forKey: .apiKey) ?? ""
         modelName = try container.decode(String.self, forKey: .modelName)
         supportsImages = try container.decode(Bool.self, forKey: .supportsImages)
         supportsStreaming = try container.decode(Bool.self, forKey: .supportsStreaming)
@@ -146,7 +146,6 @@ struct ModelProfile: Codable, Equatable {
         try container.encode(apiKeyMode, forKey: .apiKeyMode)
         try container.encode(baseURL, forKey: .baseURL)
         try container.encode(endpoint, forKey: .endpoint)
-        try container.encode(apiKey, forKey: .apiKey)
         try container.encode(modelName, forKey: .modelName)
         try container.encode(supportsImages, forKey: .supportsImages)
         try container.encode(supportsStreaming, forKey: .supportsStreaming)
@@ -187,6 +186,19 @@ struct ModelProfile: Codable, Equatable {
 
     var normalizedEndpoint: String {
         endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var keychainProfileID: String {
+        switch displayName {
+        case "Lite":
+            return "lite"
+        case "Max":
+            return "max"
+        default:
+            return displayName
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+        }
     }
 
     var defaultEndpointPath: String {

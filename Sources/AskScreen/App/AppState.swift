@@ -10,6 +10,7 @@ final class AppState: ObservableObject {
             let hotKeysChanged =
                 oldValue.currentWindowHotKey != config.currentWindowHotKey ||
                 oldValue.screenshotHotKey != config.screenshotHotKey
+            persistAPIKeys()
             persistConfig()
             if hotKeysChanged {
                 onHotKeyConfigDidChange?()
@@ -38,6 +39,7 @@ final class AppState: ObservableObject {
     var onHotKeyConfigDidChange: (() -> Void)?
 
     private let aiService = AIStreamingService()
+    private let apiKeyStore = APIKeyStore()
     private let defaultsKey = "AskScreen.Config"
     private let sessionContinuationInterval: TimeInterval = 10 * 60
     private let maxHistoryMessages = 12
@@ -58,6 +60,8 @@ final class AppState: ObservableObject {
         if !config.hasAdoptedGeminiStarterConfig {
             config.applyPreset(.yoiGeminiNative)
         }
+        migrateLegacyAPIKeysToKeychain()
+        loadAPIKeysFromKeychain()
         persistConfig()
         refreshPermissions()
     }
@@ -101,6 +105,7 @@ final class AppState: ObservableObject {
         isCapturingContext = false
 
         if shouldStartFresh {
+            resetInFlightRequest()
             messages.removeAll()
             promptDraft = ""
         }
@@ -132,6 +137,7 @@ final class AppState: ObservableObject {
     }
 
     func clearContext() {
+        resetInFlightRequest()
         activeContext = nil
         messages.removeAll()
         promptDraft = ""
@@ -143,6 +149,7 @@ final class AppState: ObservableObject {
     }
 
     func startNewSession() {
+        resetInFlightRequest()
         activeContext = nil
         messages.removeAll()
         promptDraft = ""
@@ -262,6 +269,16 @@ final class AppState: ObservableObject {
         }
     }
 
+    private func resetInFlightRequest() {
+        sendTask?.cancel()
+        sendTask = nil
+        isSending = false
+        finishStreamingMessages()
+        pendingAssistantID = nil
+        pendingPrompt = nil
+        pendingHistory.removeAll()
+    }
+
     private func syncPresentation() {
         if isStagePinned || isCapturingContext || !messages.isEmpty || lastError != nil {
             launcherPresentation = .expanded
@@ -292,5 +309,40 @@ final class AppState: ObservableObject {
     private func persistConfig() {
         guard let data = try? JSONEncoder().encode(config) else { return }
         UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
+
+    private func persistAPIKeys() {
+        do {
+            try apiKeyStore.save(config.liteProfile.apiKey, profileID: config.liteProfile.keychainProfileID)
+            try apiKeyStore.save(config.maxProfile.apiKey, profileID: config.maxProfile.keychainProfileID)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func migrateLegacyAPIKeysToKeychain() {
+        let legacyLiteKey = config.liteProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let legacyMaxKey = config.maxProfile.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        do {
+            if !legacyLiteKey.isEmpty, try apiKeyStore.load(profileID: config.liteProfile.keychainProfileID).isEmpty {
+                try apiKeyStore.save(legacyLiteKey, profileID: config.liteProfile.keychainProfileID)
+            }
+
+            if !legacyMaxKey.isEmpty, try apiKeyStore.load(profileID: config.maxProfile.keychainProfileID).isEmpty {
+                try apiKeyStore.save(legacyMaxKey, profileID: config.maxProfile.keychainProfileID)
+            }
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func loadAPIKeysFromKeychain() {
+        do {
+            config.liteProfile.apiKey = try apiKeyStore.load(profileID: config.liteProfile.keychainProfileID)
+            config.maxProfile.apiKey = try apiKeyStore.load(profileID: config.maxProfile.keychainProfileID)
+        } catch {
+            lastError = error.localizedDescription
+        }
     }
 }
